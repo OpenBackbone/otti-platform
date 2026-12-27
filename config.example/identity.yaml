@@ -1,0 +1,16 @@
+format: 1
+groups:
+  admin:
+    routes: ["*"]
+  member:
+    routes: []
+users:
+  - username: owner
+    display_name: Example Owner
+    email: owner@example.com
+    password_hash: $argon2id$v=19$m=65536,t=3,p=4$c2FtcGxlc2FsdHNhbHRzbGVudA$ZXhhbXBsZWhhc2hhYmxvYmV4YW1wbGU
+    groups: [admin]
+  - username: member
+    email: member@example.com
+    password_hash: $argon2id$v=19$m=65536,t=3,p=4$c2FtcGxlc2FsdHNhbHRzbGVudA$ZXhhbXBsZWhhc2hhYmxvYmV4YW1wbGU
+    groups: [member]

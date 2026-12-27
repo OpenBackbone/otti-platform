@@ -320,6 +320,34 @@ def build_oidc_client(client: dict, route_by_name: dict) -> dict:
     return entry
 
 
+def build_group_access_rules(config, zone) -> list[dict]:
+    """Build access rules from declared identity groups.
+
+    Without identity.yaml the historical rule stands: the `admin` group
+    reaches every route in the zone.
+    """
+    identity = config.identity
+    if identity is None:
+        return [{
+            "domain": f"*.{zone}",
+            "subject": "group:admin",
+            "policy": "two_factor",
+        }]
+    rules = []
+    for group_name, group in identity[constants.GROUPS_KEY].items():
+        for reference in group[constants.ROUTES_KEY]:
+            domain = (
+                f"*.{zone}" if reference == constants.ALL_ROUTES
+                else reference
+            )
+            rules.append({
+                "domain": domain,
+                "subject": f"group:{group_name}",
+                "policy": "two_factor",
+            })
+    return rules
+
+
 def build_authelia_document(config) -> dict:
     """Build the Authelia configuration document."""
     zone = config.instance["zone"]
@@ -334,11 +362,7 @@ def build_authelia_document(config) -> dict:
             "policy": "two_factor",
         })
         rules.append({"domain": host, "policy": "deny"})
-    rules.append({
-        "domain": f"*.{zone}",
-        "subject": "group:admin",
-        "policy": "two_factor",
-    })
+    rules.extend(build_group_access_rules(config, zone))
     document = {
         "server": {
             "address": "tcp://0.0.0.0:9091/",
@@ -426,6 +450,21 @@ def render_authelia_configuration(config) -> str:
     )
 
 
+def render_authelia_users(config) -> str:
+    """Render ingress/authelia/users.yml from declared identity users."""
+    users = {}
+    for user in config.identity[constants.USERS_KEY]:
+        users[user[constants.USERNAME_KEY]] = {
+            "displayname": user.get(
+                constants.DISPLAY_NAME_KEY, user[constants.USERNAME_KEY]
+            ),
+            "password": user[constants.PASSWORD_HASH_KEY],
+            "email": user[constants.EMAIL_KEY],
+            "groups": list(user[constants.GROUPS_KEY]),
+        }
+    return emitter_module().yaml_document_text({"users": users})
+
+
 def compose_projects(config) -> list[str]:
     """Return sorted Compose-routed project names."""
     return sorted({
@@ -490,6 +529,12 @@ def render_ingress_outputs(config) -> dict[str, str]:
             outputs,
             constants.OUTPUT_TRAEFIK_COMPOSE_OVERRIDE,
             compose_override,
+        )
+    if config.identity is not None:
+        add_ingress_output(
+            outputs,
+            constants.OUTPUT_AUTHELIA_USERS,
+            render_authelia_users(config),
         )
     for route in fixed_traefik_routes(config):
         relative_path = (

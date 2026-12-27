@@ -21,6 +21,7 @@ Paths are relative to `--out`:
 | `ingress/traefik/compose.override.yaml` | Traefik Compose override (when `routes.yaml` is present) |
 | `ingress/traefik/.env` | Traefik environment (when `routes.yaml` is present) |
 | `ingress/authelia/configuration.yml` | Authelia configuration (when `routes.yaml` is present) |
+| `ingress/authelia/users.yml` | Authelia users (when `identity.yaml` is present) |
 | `ingress/compose/<project>.json` | Compose labels for ingress-managed projects (when `routes.yaml` is present) |
 | `prometheus/targets.yml` | Blackbox probe targets (when `probes.yaml` defines probes, `routes.yaml` is present, or `observability` workload is present) |
 | `workloads/<project>/.env` | Sorted `KEY=VALUE` file for every pipeline workload (see below) |

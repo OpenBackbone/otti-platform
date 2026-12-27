@@ -57,8 +57,10 @@ def update_yaml_document(path, updater):
     write_yaml_document(path, document)
 
 
-def load_example_config(routes_updater=None, instance_updater=None):
-    """Load the example config, optionally mutating routes or instance YAML."""
+def load_example_config(
+    routes_updater=None, instance_updater=None, identity_updater=None
+):
+    """Load the example config, optionally mutating its YAML documents."""
     with tempfile.TemporaryDirectory() as temporary_directory:
         config_directory = copy_example_config(temporary_directory)
         if routes_updater is not None:
@@ -66,6 +68,10 @@ def load_example_config(routes_updater=None, instance_updater=None):
         if instance_updater is not None:
             update_yaml_document(
                 config_directory / "instance.yaml", instance_updater
+            )
+        if identity_updater is not None:
+            update_yaml_document(
+                config_directory / "identity.yaml", identity_updater
             )
         return render_schema.load_config(config_directory)
 
@@ -420,6 +426,74 @@ class AutheliaRenderTest(unittest.TestCase):
         )
         self.assertEqual(
             document["access_control"]["rules"][2]["domain"], "*.example.com"
+        )
+
+    def test_identity_users_render_to_users_file(self):
+        config = load_example_config()
+        outputs = render_ingress.render_ingress_outputs(config)
+        document = yaml.safe_load(
+            outputs[render_constants.OUTPUT_AUTHELIA_USERS]
+        )
+        self.assertEqual(set(document["users"]), {"owner", "member"})
+        self.assertEqual(
+            document["users"]["owner"]["displayname"], "Example Owner"
+        )
+        self.assertEqual(document["users"]["member"]["displayname"], "member")
+        self.assertEqual(document["users"]["member"]["groups"], ["member"])
+        self.assertTrue(
+            document["users"]["member"]["password"].startswith("$argon2id$")
+        )
+
+    def test_identity_group_route_adds_access_rule(self):
+        def update(document):
+            document["groups"]["member"]["routes"] = ["app"]
+
+        config = load_example_config(identity_updater=update)
+        document = yaml.safe_load(
+            render_ingress.render_authelia_configuration(config)
+        )
+        self.assertIn(
+            {
+                "domain": "app.example.com",
+                "subject": "group:member",
+                "policy": "two_factor",
+            },
+            document["access_control"]["rules"],
+        )
+
+    def test_identity_unknown_group_rejected(self):
+        def update(document):
+            document["users"][0]["groups"] = ["missing"]
+
+        with self.assertRaises(render_schema.ConfigError):
+            load_example_config(identity_updater=update)
+
+    def test_identity_unknown_route_rejected(self):
+        def update(document):
+            document["groups"]["member"]["routes"] = ["missing"]
+
+        with self.assertRaises(render_schema.ConfigError):
+            load_example_config(identity_updater=update)
+
+    def test_without_identity_keeps_admin_wildcard_and_no_users_output(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            config_directory = copy_example_config(temporary_directory)
+            (config_directory / "identity.yaml").unlink()
+            config = render_schema.load_config(config_directory)
+        document = yaml.safe_load(
+            render_ingress.render_authelia_configuration(config)
+        )
+        self.assertEqual(
+            document["access_control"]["rules"],
+            [{
+                "domain": "*.example.com",
+                "subject": "group:admin",
+                "policy": "two_factor",
+            }],
+        )
+        self.assertNotIn(
+            render_constants.OUTPUT_AUTHELIA_USERS,
+            render_ingress.render_ingress_outputs(config),
         )
 
 

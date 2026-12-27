@@ -79,6 +79,7 @@ class Config:
     routes: dict | None
     probes: list[dict]
     workloads: dict[str, dict]
+    identity: dict | None = None
     blueprint_directories: tuple[Path, ...] = ()
 
 
@@ -901,6 +902,71 @@ def blueprint_directory(
     return None
 
 
+def parse_identity(
+    config_directory: Path, owner: str | None, routes: dict | None,
+) -> dict | None:
+    """Load, validate and normalize optional identity.yaml.
+
+    Group route references resolve by route name or hostname and normalize
+    to hostnames (`*` stays as the zone wildcard), because the ingress
+    renderer consumes hostnames only. The instance owner must be a declared
+    user when a traefik_management route exists, since its access rule
+    subjects that username and the rendered users file would otherwise
+    drop the account it names.
+    """
+    path = config_directory / "identity.yaml"
+    if not path.is_file():
+        return None
+    document = load_checked_document(path, "identity")
+    groups = document[constants.GROUPS_KEY]
+    route_hostnames: dict[str, str] = {}
+    if routes is not None:
+        for route in routes[constants.ROUTES_KEY]:
+            route_hostnames[route[constants.HOSTNAME_KEY]] = route[
+                constants.HOSTNAME_KEY
+            ]
+            if route.get(constants.NAME_KEY) is not None:
+                route_hostnames[route[constants.NAME_KEY]] = route[
+                    constants.HOSTNAME_KEY
+                ]
+    for group_name, group in groups.items():
+        hostnames = []
+        for index, reference in enumerate(group[constants.ROUTES_KEY]):
+            if reference == constants.ALL_ROUTES:
+                hostnames.append(reference)
+            elif reference in route_hostnames:
+                hostnames.append(route_hostnames[reference])
+            else:
+                fail(
+                    f"{path}: $.groups.{group_name}.routes[{index}]: "
+                    f"unknown route `{reference}`"
+                )
+        group[constants.ROUTES_KEY] = list(dict.fromkeys(hostnames))
+    users = document[constants.USERS_KEY]
+    seen_usernames: set[str] = set()
+    for index, user in enumerate(users):
+        prefix = f"{path}: $.users[{index}]"
+        require_unique(
+            seen_usernames, user[constants.USERNAME_KEY],
+            f"{prefix}.username", "username",
+        )
+        for group_name in user[constants.GROUPS_KEY]:
+            if group_name not in groups:
+                fail(
+                    f"{prefix}.groups: user `{user[constants.USERNAME_KEY]}` "
+                    f"references unknown group `{group_name}`"
+                )
+    if routes is not None and owner is not None and any(
+        route.get("via") == constants.VIA_TRAEFIK_MANAGEMENT
+        for route in routes[constants.ROUTES_KEY]
+    ) and owner not in seen_usernames:
+        fail(
+            f"{path}: instance owner `{owner}` must be a declared user "
+            "because a traefik_management route subjects that username"
+        )
+    return document
+
+
 def load_config(config_directory: Path) -> Config:
     """Load and fully validate one config directory."""
     config_directory = Path(config_directory)
@@ -914,8 +980,12 @@ def load_config(config_directory: Path) -> Config:
     workloads = load_workloads(config_directory, hosts_by_id, instance)
     routes = parse_routes(config_directory, instance, hosts_by_id, workloads)
     probes = parse_probes(config_directory, hosts_by_id, routes, workloads)
+    identity = parse_identity(
+        config_directory, instance.get(constants.OWNER_KEY), routes
+    )
     validate_host_references(instance, hosts, hosts_by_id)
     validate_route_references(instance, hosts_by_id, routes)
     return Config(instance=instance, hosts=hosts, hosts_by_id=hosts_by_id,
                   routes=routes, probes=probes, workloads=workloads,
+                  identity=identity,
                   blueprint_directories=blueprint_directories)

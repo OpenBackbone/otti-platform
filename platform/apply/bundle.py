@@ -394,6 +394,12 @@ def build_ingress_bundle(target, outputs, platform_directory):
         add_rendered_file(
             bundle,
             outputs,
+            render_constants.OUTPUT_AUTHELIA_USERS,
+            "users.yml",
+        )
+        add_rendered_file(
+            bundle,
+            outputs,
             "ingress/authelia/compose.override.yaml",
             COMPOSE_OVERRIDE_FILENAME,
         )
