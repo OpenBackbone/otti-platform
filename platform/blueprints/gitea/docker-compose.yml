@@ -29,8 +29,7 @@ services:
             - GITEA__server__ROOT_URL=${GITEA_ROOT_URL:?}
             - GITEA__server__DOMAIN=${GITEA_DOMAIN:?}
             - GITEA__session__COOKIE_SECURE=true
-            - GITEA__security__TWO_FACTOR_AUTH=enforced
-            # Authelia OIDC login; password + Gitea 2FA remains the fallback.
+            # Authelia OIDC login is the primary factor; password + Gitea 2FA remains the fallback.
             - GITEA__oauth2_client__ENABLE_AUTO_REGISTRATION=false
             - GITEA__oauth2_client__ACCOUNT_LINKING=login
             - GITEA__oauth2_client__USERNAME=preferred_username
