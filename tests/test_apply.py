@@ -539,6 +539,50 @@ class OverlayBlueprintTest(unittest.TestCase):
         )
 
 
+class AutheliaUsersBundleTest(unittest.TestCase):
+    """Rendered Authelia users travel as a private, redacted bundle file."""
+
+    def test_authelia_bundle_carries_users_with_secret_mode(self):
+        config = render_schema.load_config(EXAMPLE_CONFIG_DIRECTORY)
+        outputs = render_emitters.render_all(config)
+        built = bundle_module.build_bundle(
+            config,
+            bundle_module.Target(
+                bundle_module.INGRESS_KIND, "authelia", "edge-01"
+            ),
+            outputs=outputs,
+        )
+        self.assertIn("users.yml", built.files)
+        self.assertEqual(
+            built.modes["users.yml"],
+            bundle_module.RENDERED_SECRET_FILE_MODE,
+        )
+        self.assertEqual(
+            built.modes["configuration.yml"],
+            bundle_module.RENDERED_FILE_MODE,
+        )
+
+    def test_authelia_config_script_installs_users_atomically(self):
+        script = apply_module.build_authelia_config_script(
+            mock.Mock(force_sudo=False), "/bundle"
+        )
+        self.assertIn("refusing symlink parent directory", script)
+        self.assertIn("refusing symlink destination path", script)
+        self.assertIn(".users.XXXXXX", script)
+        self.assertIn('"$users_state"', script)
+
+    def test_users_diff_suppresses_content(self):
+        diff = apply_module.unified_file_diff(
+            "users.yml",
+            b"password: oldhashvalue\n",
+            b"password: newhashvalue\n",
+        )
+        self.assertNotEqual(diff, "")
+        self.assertIn("diff suppressed", diff)
+        self.assertNotIn("oldhashvalue", diff)
+        self.assertNotIn("newhashvalue", diff)
+
+
 class StaticLeakCheckTest(unittest.TestCase):
     """platform/apply contains no local paths or credential material."""
 

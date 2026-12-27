@@ -53,6 +53,7 @@ DEFAULT_COMPOSE_FILENAMES = ("compose.yaml", "docker-compose.yml")
 SOURCE_EXECUTABLE_MODE = 0o755
 SOURCE_FILE_MODE = 0o644
 RENDERED_FILE_MODE = 0o644
+RENDERED_SECRET_FILE_MODE = 0o600
 ENV_KEY_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
@@ -259,7 +260,10 @@ def load_service_document(directory):
     return document
 
 
-def add_rendered_file(bundle, outputs, source_key, destination, required=False):
+def add_rendered_file(
+    bundle, outputs, source_key, destination, required=False,
+    mode=RENDERED_FILE_MODE,
+):
     """Copy one rendered output text into the bundle when it exists."""
     if source_key not in outputs:
         if required:
@@ -268,7 +272,7 @@ def add_rendered_file(bundle, outputs, source_key, destination, required=False):
                 f"target `{bundle.target.name}`"
             )
         return False
-    bundle.add_file(destination, outputs[source_key], RENDERED_FILE_MODE)
+    bundle.add_file(destination, outputs[source_key], mode)
     return True
 
 
@@ -396,6 +400,7 @@ def build_ingress_bundle(target, outputs, platform_directory):
             outputs,
             render_constants.OUTPUT_AUTHELIA_USERS,
             "users.yml",
+            mode=RENDERED_SECRET_FILE_MODE,
         )
         add_rendered_file(
             bundle,

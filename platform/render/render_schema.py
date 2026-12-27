@@ -902,6 +902,14 @@ def blueprint_directory(
     return None
 
 
+def find_management_route(routes: list[dict]) -> dict | None:
+    """Return the single traefik_management route, when declared."""
+    for route in routes:
+        if route.get("via") == constants.VIA_TRAEFIK_MANAGEMENT:
+            return route
+    return None
+
+
 def parse_identity(
     config_directory: Path, owner: str | None, routes: dict | None,
 ) -> dict | None:
@@ -920,20 +928,31 @@ def parse_identity(
     document = load_checked_document(path, "identity")
     groups = document[constants.GROUPS_KEY]
     route_hostnames: dict[str, str] = {}
+    ambiguous_references: set[str] = set()
     if routes is not None:
         for route in routes[constants.ROUTES_KEY]:
-            route_hostnames[route[constants.HOSTNAME_KEY]] = route[
-                constants.HOSTNAME_KEY
-            ]
+            hostname = route[constants.HOSTNAME_KEY]
+            references = [hostname]
             if route.get(constants.NAME_KEY) is not None:
-                route_hostnames[route[constants.NAME_KEY]] = route[
-                    constants.HOSTNAME_KEY
-                ]
+                references.append(route[constants.NAME_KEY])
+            for reference in references:
+                if reference in route_hostnames and (
+                    route_hostnames[reference] != hostname
+                ):
+                    ambiguous_references.add(reference)
+                else:
+                    route_hostnames[reference] = hostname
     for group_name, group in groups.items():
         hostnames = []
         for index, reference in enumerate(group[constants.ROUTES_KEY]):
             if reference == constants.ALL_ROUTES:
                 hostnames.append(reference)
+            elif reference in ambiguous_references:
+                fail(
+                    f"{path}: $.groups.{group_name}.routes[{index}]: "
+                    f"route reference `{reference}` is ambiguous between "
+                    "a route name and a route hostname"
+                )
             elif reference in route_hostnames:
                 hostnames.append(route_hostnames[reference])
             else:
@@ -956,9 +975,8 @@ def parse_identity(
                     f"{prefix}.groups: user `{user[constants.USERNAME_KEY]}` "
                     f"references unknown group `{group_name}`"
                 )
-    if routes is not None and owner is not None and any(
-        route.get("via") == constants.VIA_TRAEFIK_MANAGEMENT
-        for route in routes[constants.ROUTES_KEY]
+    if routes is not None and owner is not None and (
+        find_management_route(routes[constants.ROUTES_KEY]) is not None
     ) and owner not in seen_usernames:
         fail(
             f"{path}: instance owner `{owner}` must be a declared user "

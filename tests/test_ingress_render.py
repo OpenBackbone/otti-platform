@@ -475,6 +475,26 @@ class AutheliaRenderTest(unittest.TestCase):
         with self.assertRaises(render_schema.ConfigError):
             load_example_config(identity_updater=update)
 
+    def test_identity_ambiguous_route_reference_rejected(self):
+        def update_routes(document):
+            app_route = next(
+                route for route in document["routes"]
+                if route.get("name") == "app"
+            )
+            clone = dict(app_route)
+            clone["name"] = "app.example.com"
+            clone["hostname"] = "other.example.com"
+            document["routes"].append(clone)
+
+        def update_identity(document):
+            document["groups"]["member"]["routes"] = ["app.example.com"]
+
+        with self.assertRaises(render_schema.ConfigError):
+            load_example_config(
+                routes_updater=update_routes,
+                identity_updater=update_identity,
+            )
+
     def test_without_identity_keeps_admin_wildcard_and_no_users_output(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             config_directory = copy_example_config(temporary_directory)

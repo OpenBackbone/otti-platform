@@ -7,8 +7,10 @@ import re
 
 if __package__:
     from . import render_constants as constants
+    from . import render_schema
 else:
     import render_constants as constants
+    import render_schema
 
 HSTS_HEADER = 'header Strict-Transport-Security "max-age=31536000"'
 WILDCARD_TLS_LINE = (
@@ -161,10 +163,9 @@ def routing_mesh_ip(config) -> str:
 
 def traefik_management_route(config) -> dict | None:
     """Return the single traefik_management route, when declared."""
-    for route in config.routes[constants.ROUTES_KEY]:
-        if route["via"] == constants.VIA_TRAEFIK_MANAGEMENT:
-            return route
-    return None
+    return render_schema.find_management_route(
+        config.routes[constants.ROUTES_KEY]
+    )
 
 
 def render_traefik_edge(config) -> str:
