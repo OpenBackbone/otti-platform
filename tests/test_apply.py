@@ -5,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
@@ -539,6 +540,86 @@ class OverlayBlueprintTest(unittest.TestCase):
         )
 
 
+def write_authelia_bundle(bundle_directory, state_directory, users_text):
+    """Write a minimal Authelia bundle with a stub deploy script."""
+    bundle_directory.mkdir(parents=True, exist_ok=True)
+    (bundle_directory / "configuration.yml").write_text(
+        "config: v1\n", encoding=render_constants.UTF8_ENCODING
+    )
+    if users_text is not None:
+        (bundle_directory / "users.yml").write_text(
+            users_text, encoding=render_constants.UTF8_ENCODING
+        )
+    config_path = state_directory / "configuration.yml"
+    deploy = bundle_directory / "deploy.sh"
+    deploy.write_text(
+        f"#!/bin/sh\ncp configuration.yml {shlex.quote(str(config_path))}\n",
+        encoding=render_constants.UTF8_ENCODING,
+    )
+    deploy.chmod(0o755)
+
+
+def run_authelia_install_script(bundle_directory, state_directory):
+    """Execute the generated Authelia install script in a sandbox."""
+    environment = dict(os.environ)
+    shim_directory = bundle_directory.parent / "shim"
+    shim_directory.mkdir(exist_ok=True)
+    if shutil.which("sha256sum") is None:
+        shim = shim_directory / "sha256sum"
+        shim.write_text(
+            "#!/bin/sh\nexec shasum -a 256 \"$@\"\n",
+            encoding=render_constants.UTF8_ENCODING,
+        )
+        shim.chmod(0o755)
+    for command_name in ("chown", "chmod"):
+        real_command = shutil.which(command_name)
+        command_shim = shim_directory / command_name
+        command_shim.write_text(
+            f"#!{sys.executable}\n"
+            "import os, sys\n"
+            "args = [arg for arg in sys.argv[1:] if arg != \"--\"]\n"
+            f"os.execv({real_command!r}, [{command_name!r}, *args])\n",
+            encoding=render_constants.UTF8_ENCODING,
+        )
+        command_shim.chmod(0o755)
+    environment["PATH"] = (
+        f"{shim_directory}:{environment['PATH']}"
+        if "PATH" in environment
+        else str(shim_directory)
+    )
+    patches = [
+        mock.patch.object(
+            apply_module, "AUTHELIA_STATE_DIRECTORY", str(state_directory)
+        ),
+        mock.patch.object(
+            apply_module, "AUTHELIA_CONFIG_PATH",
+            str(state_directory / "configuration.yml"),
+        ),
+        mock.patch.object(
+            apply_module, "AUTHELIA_USERS_PATH",
+            str(state_directory / "users.yml"),
+        ),
+        mock.patch.object(
+            apply_module, "AUTHELIA_OWNER", f"{os.getuid()}:{os.getgid()}"
+        ),
+    ]
+    for patch in patches:
+        patch.start()
+    try:
+        script = (
+            apply_module.build_authelia_config_script(
+                mock.Mock(force_sudo=False), str(bundle_directory)
+            ).replace("PRIV=sudo", "PRIV=")
+        )
+    finally:
+        for patch in patches:
+            patch.stop()
+    return subprocess.run(
+        ["bash", "-c", script],
+        capture_output=True, text=True, env=environment, check=False,
+    )
+
+
 class AutheliaUsersBundleTest(unittest.TestCase):
     """Rendered Authelia users travel as a private, redacted bundle file."""
 
@@ -581,6 +662,87 @@ class AutheliaUsersBundleTest(unittest.TestCase):
         self.assertIn("diff suppressed", diff)
         self.assertNotIn("oldhashvalue", diff)
         self.assertNotIn("newhashvalue", diff)
+
+    def test_users_only_change_triggers_reload_and_absent_preserves(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            bundle_directory = root / "bundle"
+            state_directory = root / "state"
+            state_directory.mkdir()
+            users_path = state_directory / "users.yml"
+            write_authelia_bundle(
+                bundle_directory, state_directory,
+                "users:\n  member:\n    password: hash-one\n",
+            )
+            first = run_authelia_install_script(
+                bundle_directory, state_directory
+            )
+            self.assertEqual(first.returncode, 0, first.stderr)
+            self.assertIn(apply_module.AUTHELIA_CHANGED_MARKER, first.stdout)
+            self.assertIn("hash-one", users_path.read_text())
+            self.assertEqual(users_path.stat().st_mode & 0o777, 0o600)
+
+            second = run_authelia_install_script(
+                bundle_directory, state_directory
+            )
+            self.assertEqual(second.returncode, 0, second.stderr)
+            self.assertIn(
+                apply_module.AUTHELIA_UNCHANGED_MARKER, second.stdout
+            )
+
+            (bundle_directory / "users.yml").write_text(
+                "users:\n  member:\n    password: hash-two\n",
+                encoding=render_constants.UTF8_ENCODING,
+            )
+            third = run_authelia_install_script(
+                bundle_directory, state_directory
+            )
+            self.assertEqual(third.returncode, 0, third.stderr)
+            self.assertIn(apply_module.AUTHELIA_CHANGED_MARKER, third.stdout)
+            self.assertIn("hash-two", users_path.read_text())
+
+            (bundle_directory / "users.yml").unlink()
+            fourth = run_authelia_install_script(
+                bundle_directory, state_directory
+            )
+            self.assertEqual(fourth.returncode, 0, fourth.stderr)
+            self.assertIn(
+                apply_module.AUTHELIA_UNCHANGED_MARKER, fourth.stdout
+            )
+            self.assertIn("hash-two", users_path.read_text())
+
+    def test_users_install_refuses_symlink_destination(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            bundle_directory = root / "bundle"
+            state_directory = root / "state"
+            state_directory.mkdir()
+            victim = root / "victim.txt"
+            victim.write_text("victim\n", encoding=render_constants.UTF8_ENCODING)
+            write_authelia_bundle(
+                bundle_directory, state_directory,
+                "users:\n  member:\n    password: hash-one\n",
+            )
+            installed = run_authelia_install_script(
+                bundle_directory, state_directory
+            )
+            self.assertEqual(installed.returncode, 0, installed.stderr)
+            users_path = state_directory / "users.yml"
+            users_path.unlink()
+            users_path.symlink_to(victim)
+            (bundle_directory / "users.yml").write_text(
+                "users:\n  member:\n    password: hash-two\n",
+                encoding=render_constants.UTF8_ENCODING,
+            )
+            refused = run_authelia_install_script(
+                bundle_directory, state_directory
+            )
+            self.assertNotEqual(refused.returncode, 0)
+            self.assertIn("refusing symlink", refused.stderr)
+            self.assertEqual(
+                victim.read_text(encoding=render_constants.UTF8_ENCODING),
+                "victim\n",
+            )
 
 
 class StaticLeakCheckTest(unittest.TestCase):
