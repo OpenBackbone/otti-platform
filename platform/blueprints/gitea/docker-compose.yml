@@ -30,6 +30,9 @@ services:
             - GITEA__server__DOMAIN=${GITEA_DOMAIN:?}
             - GITEA__session__COOKIE_SECURE=true
             # Authelia OIDC login is the primary web factor; password + Gitea 2FA remains the fallback.
+            # Explicitly empty (the only non-enforced value Gitea accepts) so
+            # the env override replaces any persisted app.ini enforcement.
+            - GITEA__security__TWO_FACTOR_AUTH=
             - GITEA__oauth2_client__ENABLE_AUTO_REGISTRATION=false
             - GITEA__oauth2_client__ACCOUNT_LINKING=login
             - GITEA__oauth2_client__USERNAME=preferred_username

@@ -370,11 +370,15 @@ def build_authelia_document(config) -> dict:
     for route in config.routes[constants.ROUTES_KEY]:
         allow_groups = route.get(constants.ALLOW_GROUPS_KEY)
         if allow_groups:
+            host = route[constants.HOSTNAME_KEY]
             rules.append({
-                "domain": route[constants.HOSTNAME_KEY],
+                "domain": host,
                 "subject": group_subjects(allow_groups),
                 "policy": constants.POLICY_TWO_FACTOR,
             })
+            # Without this deny, subjects outside allow_groups fall through
+            # to the zone wildcard below (e.g. admin when only home is listed).
+            rules.append({"domain": host, "policy": constants.POLICY_DENY})
     rules.append({
         "domain": f"*.{zone}",
         "subject": f"{constants.GROUP_SUBJECT_PREFIX}{constants.ADMIN_GROUP}",

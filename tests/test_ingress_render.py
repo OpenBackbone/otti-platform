@@ -458,21 +458,25 @@ class AutheliaRenderTest(unittest.TestCase):
     def test_browser_mfa_route_allow_groups_adds_rule(self):
         def update(document):
             app_route = document["routes"][0]
-            app_route["allow_groups"] = ["admin", "member"]
+            app_route["allow_groups"] = ["member"]
 
         document = yaml.safe_load(
             render_ingress.render_authelia_configuration(
                 load_example_config(update)
             )
         )
+        # The hostname deny after the allow rule keeps subjects outside
+        # allow_groups (admin included) from falling through to the
+        # zone wildcard rule.
         self.assertEqual(
             document["access_control"]["rules"],
             [
                 {
                     "domain": "app.example.com",
-                    "subject": [["group:admin"], ["group:member"]],
+                    "subject": [["group:member"]],
                     "policy": "two_factor",
                 },
+                {"domain": "app.example.com", "policy": "deny"},
                 {
                     "domain": "*.example.com",
                     "subject": "group:admin",
