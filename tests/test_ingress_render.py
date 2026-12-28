@@ -398,6 +398,46 @@ class AutheliaRenderTest(unittest.TestCase):
         self.assertNotIn("identity_providers", document)
         self.assertEqual(document["session"]["name"], "homelab_ingress_session")
 
+    def test_filesystem_notifier_is_the_default(self):
+        document = yaml.safe_load(
+            render_ingress.render_authelia_configuration(
+                load_example_config()
+            )
+        )
+        self.assertEqual(
+            document["notifier"],
+            {
+                "filesystem": {
+                    "filename": "/config/state/notifications.log"
+                }
+            },
+        )
+
+    def test_smtp_notifier_renders_password_placeholder(self):
+        def update(document):
+            document["notifier_smtp"] = {
+                "address": "submissions://smtp.example.com:465",
+                "username": "sender@example.com",
+                "sender": "sender@example.com",
+            }
+
+        document = yaml.safe_load(
+            render_ingress.render_authelia_configuration(
+                load_example_config(instance_updater=update)
+            )
+        )
+        self.assertEqual(
+            document["notifier"],
+            {
+                "smtp": {
+                    "address": "submissions://smtp.example.com:465",
+                    "username": "sender@example.com",
+                    "password": "SMTP_PASSWORD_PLACEHOLDER",
+                    "sender": "sender@example.com",
+                }
+            },
+        )
+
     def test_pkce_false_omits_challenge_method(self):
         def update(document):
             document["oidc_clients"][0]["require_pkce"] = False
@@ -815,6 +855,72 @@ class AutheliaDeployScriptTest(unittest.TestCase):
             self.assertEqual(result.returncode, 2)
             self.assertIn("missing OIDC signing key", result.stderr)
 
+    def smtp_example_config(self):
+        """Load the example config with an SMTP notifier instance setting."""
+
+        def update(document):
+            document["notifier_smtp"] = {
+                "address": "submissions://smtp.example.com:465",
+                "username": "sender@example.com",
+                "sender": "sender@example.com",
+            }
+
+        return load_example_config(instance_updater=update)
+
+    def write_source(self, root, config):
+        source = root / "source.yml"
+        source.write_text(
+            render_ingress.render_authelia_configuration(config),
+            encoding=render_constants.UTF8_ENCODING,
+        )
+        return source
+
+    def test_smtp_and_oidc_placeholders_substituted_together(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            source = self.write_source(root, self.smtp_example_config())
+            state = root / "state"
+            state.mkdir()
+            (state / "oidc-jwk.pem").write_text(
+                "SYNTHETIC-JWK-LINE-1\nTESTKEY\n",
+                encoding=render_constants.UTF8_ENCODING,
+            )
+            (state / "smtp-password").write_text(
+                "synthetic-smtp-password\n",
+                encoding=render_constants.UTF8_ENCODING,
+            )
+            result = self.run_deploy(source, state)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            rendered = (state / "configuration.yml").read_text(
+                encoding=render_constants.UTF8_ENCODING
+            )
+            self.assertNotIn("OIDC_JWK_PLACEHOLDER", rendered)
+            self.assertNotIn("SMTP_PASSWORD_PLACEHOLDER", rendered)
+            self.assertIn("TESTKEY", rendered)
+            document = yaml.safe_load(rendered)
+            self.assertEqual(
+                document["notifier"]["smtp"]["password"],
+                "synthetic-smtp-password",
+            )
+            self.assertEqual(
+                document["notifier"]["smtp"]["username"],
+                "sender@example.com",
+            )
+
+    def test_smtp_config_without_password_file_fails(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            source = self.write_source(root, self.smtp_example_config())
+            state = root / "state"
+            state.mkdir()
+            (state / "oidc-jwk.pem").write_text(
+                "SYNTHETIC-JWK-LINE-1\nTESTKEY\n",
+                encoding=render_constants.UTF8_ENCODING,
+            )
+            result = self.run_deploy(source, state)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("missing SMTP password", result.stderr)
+
 
 class StaticIngressSourceTest(unittest.TestCase):
     """Platform ingress files stay generic after folding homelab-ingress."""
@@ -852,6 +958,7 @@ class StaticIngressSourceTest(unittest.TestCase):
         )
         self.assertIn("AUTHELIA_CONFIG_SOURCE", deploy)
         self.assertIn("OIDC_JWK_PLACEHOLDER", deploy)
+        self.assertIn("SMTP_PASSWORD_PLACEHOLDER", deploy)
 
 
 class ExampleIngressRenderTest(unittest.TestCase):

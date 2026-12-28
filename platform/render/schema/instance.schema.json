@@ -26,6 +26,16 @@
       }
     },
     "owner": {"$ref": "#/$defs/token"},
+    "notifier_smtp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["address", "username", "sender"],
+      "properties": {
+        "address": {"$ref": "#/$defs/token"},
+        "username": {"$ref": "#/$defs/token"},
+        "sender": {"$ref": "#/$defs/token"}
+      }
+    },
     "blueprint_directories": {
       "type": "array",
       "items": {"$ref": "#/$defs/token"}
