@@ -17,6 +17,7 @@ WILDCARD_TLS_LINE = (
 )
 TRAEFIK_MANAGEMENT_ROUTER = "admin-dashboard"
 OIDC_JWK_PLACEHOLDER = "OIDC_JWK_PLACEHOLDER"
+SMTP_PASSWORD_PLACEHOLDER = "SMTP_PASSWORD_PLACEHOLDER"
 OIDC_CLAIM_NAMES = ["email", "name", "groups", "preferred_username"]
 TRAEFIK_ROUTE_NOTE = (
     "browser-mfa route to the fixed Traefik management listener"
@@ -384,6 +385,17 @@ def build_authelia_document(config) -> dict:
         "subject": f"{constants.GROUP_SUBJECT_PREFIX}{constants.ADMIN_GROUP}",
         "policy": constants.POLICY_TWO_FACTOR,
     })
+    smtp = config.instance.get(constants.NOTIFIER_SMTP_KEY)
+    notifier = {
+        "smtp": {
+            constants.ADDRESS_KEY: smtp[constants.ADDRESS_KEY],
+            constants.USERNAME_KEY: smtp[constants.USERNAME_KEY],
+            constants.PASSWORD_KEY: SMTP_PASSWORD_PLACEHOLDER,
+            constants.SENDER_KEY: smtp[constants.SENDER_KEY],
+        },
+    } if smtp else {
+        "filesystem": {"filename": "/config/state/notifications.log"},
+    }
     document = {
         "server": {
             "address": "tcp://0.0.0.0:9091/",
@@ -415,9 +427,7 @@ def build_authelia_document(config) -> dict:
             }],
         },
         "storage": {"local": {"path": "/config/state/db.sqlite3"}},
-        "notifier": {
-            "filesystem": {"filename": "/config/state/notifications.log"},
-        },
+        "notifier": notifier,
         "regulation": {
             "max_retries": 5,
             "find_time": "2m",

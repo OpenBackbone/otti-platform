@@ -36,7 +36,11 @@ Redis session store on the edge host. The rendered
 `ingress/authelia/configuration.yml` holds the zone rules, owner-only rule for
 the Traefik management hostname, session cookie name and optional OIDC clients,
 with `key: OIDC_JWK_PLACEHOLDER` replaced by the host signing key at deploy
-time. Access is deny-by-default: the zone wildcard admits only the `admin`
+time. An instance `notifier_smtp` setting in `config/instance.yaml` renders
+an SMTP notifier instead of the filesystem one, with
+`password: SMTP_PASSWORD_PLACEHOLDER` replaced by the host `smtp-password`
+file beside the other secrets; without it, session-elevation codes are
+written to the host notifications log instead of being emailed. Access is deny-by-default: the zone wildcard admits only the `admin`
 group, `allow_groups` on a `browser-mfa` route or OIDC client widens entry to
 exactly the declared groups (OIDC clients carry a matching
 `authorization_policies` entry), and user accounts stay in the host-side

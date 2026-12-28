@@ -8,6 +8,12 @@ forge:
   git_base: ssh://git@git.example.com:222/
   registry: registry.example.test/lab
 owner: owner
+# Optional Authelia SMTP notifier for session-elevation codes. The password
+# is never written here: it lives in the host's smtp-password secret file.
+# notifier_smtp:
+#   address: submissions://smtp.example.com:465
+#   username: sender@example.com
+#   sender: sender@example.com
 roles:
   otti_server: control-01
   ingress_edge: edge-01

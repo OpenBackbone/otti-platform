@@ -80,6 +80,15 @@ def management_route(hostname):
     }
 
 
+def smtp_notifier_setting():
+    """Return a synthetic SMTP notifier instance setting."""
+    return {
+        "address": "submissions://smtp.example.com:465",
+        "username": "sender@example.com",
+        "sender": "sender@example.com",
+    }
+
+
 def site_block(caddyfile_text, hostname):
     """Return one rendered Caddy site block including its header and closing brace."""
     marker = f"\n{hostname} {{"
@@ -397,6 +406,42 @@ class AutheliaRenderTest(unittest.TestCase):
         )
         self.assertNotIn("identity_providers", document)
         self.assertEqual(document["session"]["name"], "homelab_ingress_session")
+
+    def test_filesystem_notifier_is_the_default(self):
+        document = yaml.safe_load(
+            render_ingress.render_authelia_configuration(
+                load_example_config()
+            )
+        )
+        self.assertEqual(
+            document["notifier"],
+            {
+                "filesystem": {
+                    "filename": "/config/state/notifications.log"
+                }
+            },
+        )
+
+    def test_smtp_notifier_renders_password_placeholder(self):
+        def update(document):
+            document["notifier_smtp"] = smtp_notifier_setting()
+
+        document = yaml.safe_load(
+            render_ingress.render_authelia_configuration(
+                load_example_config(instance_updater=update)
+            )
+        )
+        self.assertEqual(
+            document["notifier"],
+            {
+                "smtp": {
+                    "address": "submissions://smtp.example.com:465",
+                    "username": "sender@example.com",
+                    "password": "SMTP_PASSWORD_PLACEHOLDER",
+                    "sender": "sender@example.com",
+                }
+            },
+        )
 
     def test_pkce_false_omits_challenge_method(self):
         def update(document):
@@ -750,6 +795,14 @@ class AutheliaDeployScriptTest(unittest.TestCase):
             check=False,
         )
 
+    def write_signing_key(self, state):
+        """Write the synthetic OIDC signing key into a deploy state directory."""
+        (state / "oidc-jwk.pem").write_text(
+            "SYNTHETIC-JWK-LINE-1\nTESTKEY\n"
+            "SYNTHETIC-JWK-LINE-2\n",
+            encoding=render_constants.UTF8_ENCODING,
+        )
+
     def test_oidc_free_config_copies_without_signing_key(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
@@ -785,11 +838,7 @@ class AutheliaDeployScriptTest(unittest.TestCase):
             )
             state = root / "state"
             state.mkdir()
-            (state / "oidc-jwk.pem").write_text(
-                "SYNTHETIC-JWK-LINE-1\nTESTKEY\n"
-                "SYNTHETIC-JWK-LINE-2\n",
-                encoding=render_constants.UTF8_ENCODING,
-            )
+            self.write_signing_key(state)
             result = self.run_deploy(source, state)
             self.assertEqual(result.returncode, 0, result.stderr)
             rendered = (state / "configuration.yml").read_text(
@@ -814,6 +863,80 @@ class AutheliaDeployScriptTest(unittest.TestCase):
             result = self.run_deploy(source, state)
             self.assertEqual(result.returncode, 2)
             self.assertIn("missing OIDC signing key", result.stderr)
+
+    def smtp_example_config(self):
+        """Load the example config with an SMTP notifier instance setting."""
+
+        def update(document):
+            document["notifier_smtp"] = smtp_notifier_setting()
+
+        return load_example_config(instance_updater=update)
+
+    def write_source(self, root, config):
+        source = root / "source.yml"
+        source.write_text(
+            render_ingress.render_authelia_configuration(config),
+            encoding=render_constants.UTF8_ENCODING,
+        )
+        return source
+
+    def test_smtp_and_oidc_placeholders_substituted_together(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            source = self.write_source(root, self.smtp_example_config())
+            state = root / "state"
+            state.mkdir()
+            self.write_signing_key(state)
+            (state / "smtp-password").write_text(
+                "synthetic-smtp-password\n",
+                encoding=render_constants.UTF8_ENCODING,
+            )
+            result = self.run_deploy(source, state)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            rendered = (state / "configuration.yml").read_text(
+                encoding=render_constants.UTF8_ENCODING
+            )
+            self.assertNotIn("OIDC_JWK_PLACEHOLDER", rendered)
+            self.assertNotIn("SMTP_PASSWORD_PLACEHOLDER", rendered)
+            self.assertIn("TESTKEY", rendered)
+            document = yaml.safe_load(rendered)
+            self.assertEqual(
+                document["notifier"]["smtp"]["password"],
+                "synthetic-smtp-password",
+            )
+            self.assertEqual(
+                document["notifier"]["smtp"]["username"],
+                "sender@example.com",
+            )
+
+    def test_smtp_config_without_password_file_fails(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            source = self.write_source(root, self.smtp_example_config())
+            state = root / "state"
+            state.mkdir()
+            self.write_signing_key(state)
+            result = self.run_deploy(source, state)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("missing SMTP password", result.stderr)
+
+    def test_smtp_config_with_empty_password_file_fails(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            source = self.write_source(root, self.smtp_example_config())
+            state = root / "state"
+            state.mkdir()
+            self.write_signing_key(state)
+            (state / "smtp-password").write_text(
+                "\n",
+                encoding=render_constants.UTF8_ENCODING,
+            )
+            result = self.run_deploy(source, state)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                "SMTP password file is empty", result.stderr
+            )
+            self.assertFalse((state / "configuration.yml").exists())
 
 
 class StaticIngressSourceTest(unittest.TestCase):
@@ -852,6 +975,7 @@ class StaticIngressSourceTest(unittest.TestCase):
         )
         self.assertIn("AUTHELIA_CONFIG_SOURCE", deploy)
         self.assertIn("OIDC_JWK_PLACEHOLDER", deploy)
+        self.assertIn("SMTP_PASSWORD_PLACEHOLDER", deploy)
 
 
 class ExampleIngressRenderTest(unittest.TestCase):

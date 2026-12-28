@@ -49,6 +49,19 @@ def copy_example_config(destination):
     return target
 
 
+def run_render_example_cli(output_directory):
+    """Render the example config into output_directory and capture the run."""
+    return capture_cli_run(
+        render.main,
+        [
+            "--config",
+            str(test_constants.RENDER_EXAMPLE_CONFIG_DIRECTORY),
+            "--out",
+            str(output_directory),
+        ],
+    )
+
+
 class ValidationTest(unittest.TestCase):
     """Invalid config directories are rejected with targeted errors."""
 
@@ -85,6 +98,21 @@ class ValidationTest(unittest.TestCase):
         self.assertIn("instance.yaml", message)
         self.assertIn("$:", message)
         self.assertIn("Additional properties are not allowed", message)
+
+    def test_rejects_incomplete_notifier_smtp(self):
+        def mutate(directory):
+            def update(document):
+                document["notifier_smtp"] = {
+                    "address": "submissions://smtp.example.com:465",
+                    "username": "sender@example.com",
+                }
+
+            update_yaml_document(directory / "instance.yaml", update)
+
+        self.assert_invalid(
+            mutate,
+            "$.notifier_smtp: 'sender' is a required property",
+        )
 
     def test_reports_every_schema_error_with_file_and_path(self):
         def mutate(directory):
@@ -523,15 +551,7 @@ class ExampleRenderTest(unittest.TestCase):
     def test_example_config_renders_all_outputs(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             output_directory = Path(temporary_directory) / "out"
-            exit_code, _, stderr = capture_cli_run(
-                render.main,
-                [
-                    "--config",
-                    str(test_constants.RENDER_EXAMPLE_CONFIG_DIRECTORY),
-                    "--out",
-                    str(output_directory),
-                ],
-            )
+            exit_code, _, stderr = run_render_example_cli(output_directory)
             self.assertEqual(exit_code, 0)
             self.assertEqual(stderr, "")
 
@@ -744,15 +764,7 @@ class OutputDirectoryTest(unittest.TestCase):
             output_directory.mkdir()
             stray = output_directory / "stray.txt"
             stray.write_text("keep me", encoding=render_constants.UTF8_ENCODING)
-            exit_code, _, stderr = capture_cli_run(
-                render.main,
-                [
-                    "--config",
-                    str(test_constants.RENDER_EXAMPLE_CONFIG_DIRECTORY),
-                    "--out",
-                    str(output_directory),
-                ],
-            )
+            exit_code, _, stderr = run_render_example_cli(output_directory)
             self.assertEqual(exit_code, 1)
             self.assertIn(render_constants.ERROR_PREFIX, stderr)
             self.assertIn("not empty", stderr)
