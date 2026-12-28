@@ -36,5 +36,9 @@ Redis session store on the edge host. The rendered
 `ingress/authelia/configuration.yml` holds the zone rules, owner-only rule for
 the Traefik management hostname, session cookie name and optional OIDC clients,
 with `key: OIDC_JWK_PLACEHOLDER` replaced by the host signing key at deploy
-time. [authelia/deploy.sh](authelia/deploy.sh) accepts the rendered
+time. Access is deny-by-default: the zone wildcard admits only the `admin`
+group, `allow_groups` on a `browser-mfa` route or OIDC client widens entry to
+exactly the declared groups (OIDC clients carry a matching
+`authorization_policies` entry), and user accounts stay in the host-side
+`users.yml` the Authelia service mounts. [authelia/deploy.sh](authelia/deploy.sh) accepts the rendered
 configuration path as its first argument or `AUTHELIA_CONFIG_SOURCE`.

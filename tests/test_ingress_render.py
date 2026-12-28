@@ -374,6 +374,19 @@ class AutheliaRenderTest(unittest.TestCase):
         self.assertEqual(client["pkce_challenge_method"], "S256")
         self.assertEqual(client["claims_policy"], "example")
         self.assertIn("example", oidc["claims_policies"])
+        self.assertEqual(client["authorization_policy"], "example-groups")
+        self.assertEqual(
+            oidc["authorization_policies"],
+            {
+                "example-groups": {
+                    "default_policy": "deny",
+                    "rules": [{
+                        "policy": "two_factor",
+                        "subject": [["group:admin"]],
+                    }],
+                },
+            },
+        )
 
     def test_without_oidc_clients_omits_identity_providers(self):
         config = load_example_config(
@@ -421,6 +434,85 @@ class AutheliaRenderTest(unittest.TestCase):
         self.assertEqual(
             document["access_control"]["rules"][2]["domain"], "*.example.com"
         )
+
+    def test_oidc_client_allow_groups_restricts_policy(self):
+        def update(document):
+            document["oidc_clients"][0]["allow_groups"] = ["admin", "home"]
+
+        document = yaml.safe_load(
+            render_ingress.render_authelia_configuration(
+                load_example_config(update)
+            )
+        )
+        policies = document["identity_providers"]["oidc"][
+            "authorization_policies"
+        ]
+        self.assertEqual(
+            policies["example-groups"]["rules"][0]["subject"],
+            [["group:admin"], ["group:home"]],
+        )
+        self.assertEqual(
+            policies["example-groups"]["default_policy"], "deny"
+        )
+
+    def test_browser_mfa_route_allow_groups_adds_rule(self):
+        def update(document):
+            app_route = document["routes"][0]
+            app_route["allow_groups"] = ["member"]
+
+        document = yaml.safe_load(
+            render_ingress.render_authelia_configuration(
+                load_example_config(update)
+            )
+        )
+        # The hostname deny after the allow rule keeps subjects outside
+        # allow_groups (admin included) from falling through to the
+        # zone wildcard rule.
+        self.assertEqual(
+            document["access_control"]["rules"],
+            [
+                {
+                    "domain": "app.example.com",
+                    "subject": [["group:member"]],
+                    "policy": "two_factor",
+                },
+                {"domain": "app.example.com", "policy": "deny"},
+                {
+                    "domain": "*.example.com",
+                    "subject": "group:admin",
+                    "policy": "two_factor",
+                },
+            ],
+        )
+
+    def test_allow_groups_rejected_on_native_route(self):
+        def update(document):
+            native_route = next(
+                route for route in document["routes"]
+                if route["access"] == "native"
+            )
+            native_route["allow_groups"] = ["admin"]
+
+        with self.assertRaises(render_schema.ConfigError):
+            load_example_config(update)
+
+    def test_allow_groups_rejected_on_management_route(self):
+        def update(document):
+            route = management_route("traefik.example.com")
+            route["allow_groups"] = ["admin"]
+            document["routes"].append(route)
+
+        with self.assertRaises(render_schema.ConfigError):
+            load_example_config(update)
+
+    def test_duplicate_allow_groups_rejected(self):
+        def update(document):
+            document["oidc_clients"][0]["allow_groups"] = [
+                "admin", "admin",
+            ]
+
+        with self.assertRaises(render_schema.ConfigError):
+            load_example_config(update)
 
 
 class ComposeOverrideRenderTest(unittest.TestCase):
