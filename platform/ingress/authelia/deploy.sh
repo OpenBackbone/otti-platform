@@ -47,7 +47,9 @@ if "OIDC_JWK_PLACEHOLDER" in text:
     block = "\n".join("          " + line for line in pem)
     text = text.replace("OIDC_JWK_PLACEHOLDER", "|\n" + block)
 if "SMTP_PASSWORD_PLACEHOLDER" in text:
-    password = open(smtp_path).read().strip()
+    password = open(smtp_path).read().rstrip("\r\n")
+    if not password:
+        raise SystemExit(f"SMTP password file is empty: {smtp_path}")
     quoted = "'" + password.replace("'", "''") + "'"
     text = text.replace("SMTP_PASSWORD_PLACEHOLDER", quoted)
 open(out, "w").write(text)
