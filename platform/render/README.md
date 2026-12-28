@@ -40,6 +40,19 @@ render from `otti.inventory`: `ssh` uses `destination`, `adb` uses `target`,
 `mac_address` is passed through as an optional top-level device key, and
 `ttl_seconds` is emitted only when configured.
 
+## Route and OIDC group access
+
+`config/routes.yaml` accepts an optional `allow_groups` list (group names)
+on `browser-mfa` routes and on `oidc_clients`. A `browser-mfa` route with
+`allow_groups` renders a hostname access rule for exactly those groups; an
+OIDC client renders a deny-by-default Authelia authorization policy
+restricted to its groups (the `admin` group when omitted). `allow_groups`
+is rejected on `native` routes and on the `traefik_management` route, which
+stays owner-only. This scopes access *to* apps only: user accounts,
+credentials and group memberships stay in the identity provider's own
+store (for Authelia, the host-side `users.yml`), and authorization inside
+an app remains managed by that app.
+
 ## Blueprint overlays
 
 `config/instance.yaml` accepts an optional `blueprint_directories` list of

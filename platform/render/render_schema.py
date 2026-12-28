@@ -502,6 +502,13 @@ def parse_routes(
             if bypass_paths:
                 fail(f"{prefix}.mfa_bypass_paths: route `{hostname}` via "
                      "traefik_management forbids mfa_bypass_paths")
+        allow_groups = list(raw.get(constants.ALLOW_GROUPS_KEY, []))
+        if allow_groups and access != constants.ACCESS_BROWSER_MFA:
+            fail(f"{prefix}.allow_groups: route `{hostname}` allow_groups "
+                 "requires access browser-mfa")
+        if allow_groups and via == constants.VIA_TRAEFIK_MANAGEMENT:
+            fail(f"{prefix}.allow_groups: route `{hostname}` via "
+                 "traefik_management forbids allow_groups")
         target = None
         if "target" in raw:
             target_raw = raw["target"]
@@ -555,6 +562,7 @@ def parse_routes(
                    probe_service=raw.get("probe_service"),
                    native_reason=raw.get("native_reason"),
                    mfa_bypass_paths=bypass_paths,
+                   allow_groups=allow_groups,
                    probe_path=raw.get("probe_path", constants.DEFAULT_PROBE_PATH),
                    probe_module=probe_module,
                    workload=workload,
@@ -635,6 +643,9 @@ def parse_routes(
         if route_name not in route_by_name:
             fail(f"{prefix}.route: OIDC client `{client['id']}` references "
                  f"unknown route `{route_name}`")
+        client[constants.ALLOW_GROUPS_KEY] = list(
+            raw.get(constants.ALLOW_GROUPS_KEY, [])
+        )
         oidc_clients.append(client)
     return {constants.PORTAL_KEY: portal,
             constants.METRICS_KEY: document.get(constants.METRICS_KEY, False),

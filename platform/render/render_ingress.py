@@ -293,6 +293,39 @@ def render_traefik_env(config) -> str:
     return constants.LINE_ENDING.join(lines) + constants.LINE_ENDING
 
 
+def group_subjects(groups) -> list[list[str]]:
+    """Build Authelia subject criteria matching any one of the groups."""
+    return [
+        [f"{constants.GROUP_SUBJECT_PREFIX}{group}"] for group in groups
+    ]
+
+
+def oidc_authorization_policy_name(client: dict) -> str:
+    """Name the group-scoped Authelia authorization policy for a client."""
+    return f"{client['id']}-groups"
+
+
+def build_oidc_authorization_policies(clients) -> dict:
+    """Build deny-by-default OIDC policies restricted to each client's groups.
+
+    Clients without allow_groups fall back to the admin group, so entry
+    stays fail-closed until a route or client explicitly widens it.
+    """
+    policies = {}
+    for client in clients:
+        groups = client.get(constants.ALLOW_GROUPS_KEY) or [
+            constants.ADMIN_GROUP
+        ]
+        policies[oidc_authorization_policy_name(client)] = {
+            "default_policy": constants.POLICY_DENY,
+            "rules": [{
+                "policy": constants.POLICY_TWO_FACTOR,
+                "subject": group_subjects(groups),
+            }],
+        }
+    return policies
+
+
 def build_oidc_client(client: dict, route_by_name: dict) -> dict:
     """Build one Authelia OIDC client entry from its config record."""
     route = route_by_name[client["route"]]
@@ -302,7 +335,7 @@ def build_oidc_client(client: dict, route_by_name: dict) -> dict:
         "client_name": client["name"],
         "client_secret": client["secret_hash"],
         "public": False,
-        "authorization_policy": "two_factor",
+        "authorization_policy": oidc_authorization_policy_name(client),
         "require_pkce": client["require_pkce"],
     }
     if client["require_pkce"]:
@@ -331,13 +364,21 @@ def build_authelia_document(config) -> dict:
         rules.append({
             "domain": host,
             "subject": f"user:{owner}",
-            "policy": "two_factor",
+            "policy": constants.POLICY_TWO_FACTOR,
         })
-        rules.append({"domain": host, "policy": "deny"})
+        rules.append({"domain": host, "policy": constants.POLICY_DENY})
+    for route in config.routes[constants.ROUTES_KEY]:
+        allow_groups = route.get(constants.ALLOW_GROUPS_KEY)
+        if allow_groups:
+            rules.append({
+                "domain": route[constants.HOSTNAME_KEY],
+                "subject": group_subjects(allow_groups),
+                "policy": constants.POLICY_TWO_FACTOR,
+            })
     rules.append({
         "domain": f"*.{zone}",
-        "subject": "group:admin",
-        "policy": "two_factor",
+        "subject": f"{constants.GROUP_SUBJECT_PREFIX}{constants.ADMIN_GROUP}",
+        "policy": constants.POLICY_TWO_FACTOR,
     })
     document = {
         "server": {
@@ -412,6 +453,9 @@ def build_authelia_document(config) -> dict:
                     "use": "sig",
                     "key": OIDC_JWK_PLACEHOLDER,
                 }],
+                "authorization_policies": (
+                    build_oidc_authorization_policies(clients)
+                ),
                 "clients": oidc_clients,
                 "claims_policies": claims_policies,
             },
