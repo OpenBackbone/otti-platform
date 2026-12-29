@@ -4,7 +4,8 @@ from pathlib import Path
 
 FIXTURE_DIRECTORY = Path(__file__).resolve().parents[1] / "data"
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
-RENDER_MODULE_DIRECTORY = REPOSITORY_ROOT / "platform" / "render"
+PLATFORM_DIRECTORY = REPOSITORY_ROOT / "platform"
+RENDER_MODULE_DIRECTORY = PLATFORM_DIRECTORY / "render"
 RENDER_EXAMPLE_CONFIG_DIRECTORY = REPOSITORY_ROOT / "config.example"
 MINIMAL_CONFIG_DIRECTORY = FIXTURE_DIRECTORY / "minimal_config"
 EXPECTED_EXAMPLE_WORKLOADS = ("demo", "worker-agent")
@@ -47,7 +48,6 @@ TEST_SERVICE_LABEL_KEY = "io.otti.depends_on.gitea.target"
 TEST_DECLARED_SERVICE_TARGET = "svc:control-01/gitea/server"
 TEST_MALFORMED_SERVICE_TARGET = "svc:control-01"
 TEST_UNKNOWN_SERVICE_TARGET = "svc:missing-host/gitea/server"
-PLATFORM_DIRECTORY = REPOSITORY_ROOT / "platform"
 COMPOSE_FILE_GLOB = "*compose*.y*ml"
 COMPOSE_SERVICES_KEY = "services"
 RENDER_CONFIG_FLAG = "--config"
