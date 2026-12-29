@@ -22,6 +22,8 @@ STRICT_HOST_KEY_CHECKING = "accept-new"
 MODE_PATTERN = re.compile(r"^[0-7]{3,4}$")
 SAFE_MANAGED_PATH_PATTERN = re.compile(r"^(?!/)(?!.*(?:^|/)\.\.(?:/|$)).+$")
 STAGE_PREFIX = ".stage."
+MAX_ERROR_DETAIL_LENGTH = 2000
+MISSING_REMOTE_FILE_EXIT_CODE = 3
 AUTHORIZATION_BEARER_PATTERN = re.compile(
     r"(?i)(Authorization\s*:\s*Bearer\s+)\S+"
 )
@@ -162,7 +164,7 @@ def _env_redact_values(content, *, all_values=False):
     values = []
     try:
         parsed = bundle_module.parse_env(text)
-    except Exception:
+    except Exception:  # noqa: BLE001 - fallback redaction still runs on malformed env text
         parsed = {}
         for raw_line in text.splitlines():
             stripped = raw_line.strip()
@@ -267,8 +269,8 @@ class SshTransport:
             if value:
                 combined.add(str(value))
         detail = _sanitize_error_detail(stderr, combined).strip()
-        if len(detail) > 2000:
-            detail = detail[:2000] + "..."
+        if len(detail) > MAX_ERROR_DETAIL_LENGTH:
+            detail = detail[:MAX_ERROR_DETAIL_LENGTH] + "..."
         suffix = f": {detail}" if detail else ""
         return (
             f"{action} failed on host `{self.host_id}` "
@@ -438,11 +440,11 @@ class SshTransport:
             "if $PRIV test -f \"$path\"; then\n"
             "  $PRIV cat -- \"$path\"\n"
             "else\n"
-            "  exit 3\n"
+            f"  exit {MISSING_REMOTE_FILE_EXIT_CODE}\n"
             "fi\n"
         )
         returncode, stdout, stderr = self._run(script)
-        if returncode == 3:
+        if returncode == MISSING_REMOTE_FILE_EXIT_CODE:
             return None
         if returncode != 0:
             raise TransportError(self._error_message(

@@ -21,6 +21,7 @@ LOKI = {"type": "loki", "uid": "loki"}
 T = "${__url_time_range}"
 ERRORS = 'detected_level=~"error|critical|fatal|alert|emergency"'
 WARNINGS = 'detected_level=~"warn|warning"'
+GRAFANA_GRID_COLUMNS = 24
 
 
 # ------------------------------------------------------------------ helpers
@@ -34,7 +35,7 @@ class Grid:
         self.next_id = 1
 
     def add(self, panel, w, h):
-        if self.x + w > 24:
+        if self.x + w > GRAFANA_GRID_COLUMNS:
             self.y += self.row_h
             self.x = self.row_h = 0
         panel["id"] = self.next_id
@@ -51,7 +52,7 @@ class Grid:
         self.next_id += 1
         panel["gridPos"] = {"x": x, "y": self.y + dy, "w": w, "h": h}
         self.row_h = max(self.row_h, dy + h)
-        self.x = 24
+        self.x = GRAFANA_GRID_COLUMNS
         self.panels.append(panel)
         return panel
 
@@ -60,8 +61,8 @@ class Grid:
             self.y += self.row_h
             self.x = self.row_h = 0
         panel = {"type": "row", "title": title, "collapsed": collapsed, "panels": []}
-        self.add(panel, 24, 1)
-        self.x, self.row_h = 24, 1
+        self.add(panel, GRAFANA_GRID_COLUMNS, 1)
+        self.x, self.row_h = GRAFANA_GRID_COLUMNS, 1
         return panel
 
 
@@ -259,7 +260,7 @@ def home():
     g.add(text("", "**Homelab** · click a host tile to drill in, then a container. "
                    "Logs: [Drilldown](/a/grafana-lokiexplore-app/explore) · "
                    "[Logs overview](/d/homelab-logs/logs) · "
-                   "[Observability health](/d/homelab-observability/observability-health)"), 24, 2)
+                   "[Observability health](/d/homelab-observability/observability-health)"), GRAFANA_GRID_COLUMNS, 2)
 
     g.row("Hosts")
     tile = stat("$host", [
@@ -284,7 +285,7 @@ def home():
 
     g.row("VMware Fusion VMs")
     g.add(vm_states("VMware Fusion", desc="From `vmrun list` on a macOS host, every minute. A VM that ran in the "
-                                          "last 7 days and is not listed now shows STOPPED."), 24, 3)
+                                          "last 7 days and is not listed now shows STOPPED."), GRAFANA_GRID_COLUMNS, 3)
 
     g.row("Needs attention")
     alerts = {"type": "alertlist", "title": "Firing and pending alerts",
@@ -407,9 +408,9 @@ def host():
     g.add(timeseries("Errors and warnings by service", [loki(
         f'sum by (service_name, detected_level) (count_over_time({{{h}}} | detected_level=~"error|critical|fatal|alert|emergency|warn|warning" [$__auto]))',
         "{{service_name}} {{detected_level}}")], ds=LOKI, stack=True, legend="table"), 12, 9)
-    g.add(logs("Errors on $host", f'{{{h}}} | {ERRORS}'), 24, 10)
+    g.add(logs("Errors on $host", f'{{{h}}} | {ERRORS}'), GRAFANA_GRID_COLUMNS, 10)
     g.add(logs("All logs on $host (filter with the service variable)",
-               f'{{{h}, service_name=~"$service"}}'), 24, 12)
+               f'{{{h}, service_name=~"$service"}}'), GRAFANA_GRID_COLUMNS, 12)
 
     return dashboard("homelab-host", "Host", g, refresh="1m", variables=[
         query_var("host", HOST_VAR, label="Host"),
@@ -450,9 +451,9 @@ def container():
 
     g.add(timeseries("Log lines by level", [loki(
         f'sum by (detected_level) (count_over_time({{{lc}}}[$__auto]))', "{{detected_level}}")],
-        ds=LOKI, stack=True), 24, 7)
-    g.add(logs("Errors", f'{{{lc}}} | {ERRORS}'), 24, 8)
-    g.add(logs("Logs", f'{{{lc}}} |~ "$filter"'), 24, 16)
+        ds=LOKI, stack=True), GRAFANA_GRID_COLUMNS, 7)
+    g.add(logs("Errors", f'{{{lc}}} | {ERRORS}'), GRAFANA_GRID_COLUMNS, 8)
+    g.add(logs("Logs", f'{{{lc}}} |~ "$filter"'), GRAFANA_GRID_COLUMNS, 16)
 
     return dashboard("homelab-container", "Container", g, refresh="30s", time_from="now-3h", variables=[
         query_var("host", 'label_values(container_last_seen{job="integrations/cadvisor", name!=""}, host)', label="Host"),
@@ -487,9 +488,9 @@ def logs_overview():
     g.add(timeseries("Errors by service", [loki(
         f'sum by (host, service_name) (count_over_time({{{sel}}} | {ERRORS} [$__auto]))', "{{host}} {{service_name}}")],
         ds=LOKI, stack=True, legend="table"), 12, 9)
-    g.add(logs("Recent errors", f'{{{sel}}} | {ERRORS}'), 24, 10)
-    g.add(logs("Recent warnings", f'{{{sel}}} | {WARNINGS}'), 24, 10)
-    g.add(logs("Authelia: failed sign-ins and bans", '{service="authelia"} |~ "(?i)unsuccessful|banned|regulat"'), 24, 7)
+    g.add(logs("Recent errors", f'{{{sel}}} | {ERRORS}'), GRAFANA_GRID_COLUMNS, 10)
+    g.add(logs("Recent warnings", f'{{{sel}}} | {WARNINGS}'), GRAFANA_GRID_COLUMNS, 10)
+    g.add(logs("Authelia: failed sign-ins and bans", '{service="authelia"} |~ "(?i)unsuccessful|banned|regulat"'), GRAFANA_GRID_COLUMNS, 7)
 
     return dashboard("homelab-logs", "Logs overview", g, refresh="1m", time_from="now-6h", variables=[
         query_var("host", 'label_values({cluster="homelab"}, host)', label="Host", multi=True, include_all=True,
@@ -502,7 +503,7 @@ def logs_overview():
 def health():
     g = Grid()
     g.add(text("", "Is the monitoring itself working? A host whose agent cannot deliver shows up here first. "
-                   "Agents push outbound to Loki and Prometheus."), 24, 2)
+                   "Agents push outbound to Loki and Prometheus."), GRAFANA_GRID_COLUMNS, 2)
     g.add(bargauge("Seconds since last metrics", [prom(
         'time() - max by (host) (last_over_time(host:last_seen:timestamp[7d]))', "{{host}}", instant=True)],
         unit="s", minimum=0, maximum=600, thresholds=steps("green", 120, "orange", 300, "red")), 8, 8)
@@ -593,7 +594,7 @@ def gpu():
     g.add(timeseries("Container memory on $host", [prom(
         'sum by (name) (container_memory_working_set_bytes{host="$host", name!=""})', "{{name}}")],
         unit="bytes", stack=True), 12, 8)
-    g.add(logs("Errors on $host", f'{{host="$host"}} | {ERRORS}'), 24, 8)
+    g.add(logs("Errors on $host", f'{{host="$host"}} | {ERRORS}'), GRAFANA_GRID_COLUMNS, 8)
 
     return dashboard("homelab-gpu", "GPU", g, refresh="30s", time_from="now-6h",
                      variables=[query_var("host", 'label_values(nvidia_smi_gpu_info, host)', label="GPU host")],
@@ -608,7 +609,7 @@ def ingress():
     tr = 'job="integrations/traefik"'
     g.add(text("", "Request path: **Caddy** on the ingress edge host (TLS, Authelia) → EasyTier → **Traefik** on "
                    "the ingress routing host (fixed and Docker routes) → app. Direct Caddy upstreams skip "
-                   "Traefik. `_other` collects requests for names Caddy does not serve (scanners)."), 24, 2)
+                   "Traefik. `_other` collects requests for names Caddy does not serve (scanners)."), GRAFANA_GRID_COLUMNS, 2)
     g.row("Edge (Caddy)")
     g.add(timeseries("Requests by site", [prom(
         f'sum by (site) (rate(caddy_http_request_duration_seconds_count{{{cd}}}[$__rate_interval]))', "{{site}}")],

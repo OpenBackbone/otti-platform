@@ -1,0 +1,10 @@
+[lint]
+select = ["PLR2004", "RET505", "PLR0912", "C901", "PLR0915", "BLE001", "S110"]
+
+# Pre-existing complexity baseline; new files must satisfy every rule above.
+[lint.per-file-ignores]
+"platform/apply/apply.py" = ["C901", "PLR0912", "PLR0915"]
+"platform/apply/ssh_transport.py" = ["C901"]
+"platform/render/render_emitters.py" = ["C901", "PLR0912"]
+"platform/render/render_schema.py" = ["C901", "PLR0912", "PLR0915"]
+"platform/render/render_workloads.py" = ["C901", "PLR0912"]

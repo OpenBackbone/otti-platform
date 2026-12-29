@@ -18,6 +18,7 @@ APPLY_DIRECTORY = Path(__file__).resolve().parent
 PLATFORM_DIRECTORY = APPLY_DIRECTORY.parent
 RENDER_DIRECTORY = PLATFORM_DIRECTORY / "render"
 REPOSITORY_ROOT = PLATFORM_DIRECTORY.parent
+MIN_REDACTED_ENV_VALUE_LENGTH = 4
 
 for module_directory in (str(APPLY_DIRECTORY), str(RENDER_DIRECTORY)):
     if module_directory not in sys.path:
@@ -1103,7 +1104,7 @@ def apply_target(transport, arguments, bundle, config=None):
             for value in ssh_transport._env_redact_values(
                 host_env_text or "", all_values=True
             )
-            if len(value) >= 4
+            if len(value) >= MIN_REDACTED_ENV_VALUE_LENGTH
         ]
         if hasattr(transport, "add_redactions"):
             transport.add_redactions(host_redactions)
@@ -1370,7 +1371,7 @@ def run_apply(
                         f"otti: closed change {change_id} after failure",
                         file=sys.stderr,
                     )
-                except Exception as close_error:
+                except Exception as close_error:  # noqa: BLE001 - keep the original failure visible
                     print(
                         f"OTTI change {change_id} left open after failure; "
                         f"inspect host and close with otti change close "
@@ -1436,7 +1437,7 @@ def main(
     ) as error:
         print(f"{render_constants.ERROR_PREFIX} {error}", file=sys.stderr)
         return 1
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001 - top-level CLI boundary returns exit code 1
         print(f"{render_constants.ERROR_PREFIX} {error}", file=sys.stderr)
         return 1
 
