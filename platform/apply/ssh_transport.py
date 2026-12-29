@@ -440,7 +440,7 @@ class SshTransport:
             "if $PRIV test -f \"$path\"; then\n"
             "  $PRIV cat -- \"$path\"\n"
             "else\n"
-            "  exit 3\n"
+            f"  exit {MISSING_REMOTE_FILE_EXIT_CODE}\n"
             "fi\n"
         )
         returncode, stdout, stderr = self._run(script)

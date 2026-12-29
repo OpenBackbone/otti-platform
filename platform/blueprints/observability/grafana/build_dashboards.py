@@ -52,7 +52,7 @@ class Grid:
         self.next_id += 1
         panel["gridPos"] = {"x": x, "y": self.y + dy, "w": w, "h": h}
         self.row_h = max(self.row_h, dy + h)
-        self.x = 24
+        self.x = GRAFANA_GRID_COLUMNS
         self.panels.append(panel)
         return panel
 
@@ -61,8 +61,8 @@ class Grid:
             self.y += self.row_h
             self.x = self.row_h = 0
         panel = {"type": "row", "title": title, "collapsed": collapsed, "panels": []}
-        self.add(panel, 24, 1)
-        self.x, self.row_h = 24, 1
+        self.add(panel, GRAFANA_GRID_COLUMNS, 1)
+        self.x, self.row_h = GRAFANA_GRID_COLUMNS, 1
         return panel
 
 
