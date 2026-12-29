@@ -47,3 +47,40 @@ TEST_SERVICE_LABEL_KEY = "io.otti.depends_on.gitea.target"
 TEST_DECLARED_SERVICE_TARGET = "svc:control-01/gitea/server"
 TEST_MALFORMED_SERVICE_TARGET = "svc:control-01"
 TEST_UNKNOWN_SERVICE_TARGET = "svc:missing-host/gitea/server"
+PLATFORM_DIRECTORY = REPOSITORY_ROOT / "platform"
+COMPOSE_FILE_GLOB = "*compose*.y*ml"
+COMPOSE_SERVICES_KEY = "services"
+RENDER_CONFIG_FLAG = "--config"
+RENDER_OUTPUT_FLAG = "--out"
+YAML_EXTENSIONS = (".yaml", ".yml")
+JSON_EXTENSION = ".json"
+EXPECTED_EXAMPLE_RENDERED_FILES = (
+    "agents/observability-agent/hosts/public.alloy",
+    "deploy/hosts.json",
+    "deploy/sync-hosts.tsv",
+    "ingress/authelia/configuration.yml",
+    "ingress/caddy/Caddyfile",
+    "ingress/compose/demo.json",
+    "ingress/hosts.tsv",
+    "ingress/routes.json",
+    "ingress/traefik/.env",
+    "ingress/traefik/app.yaml",
+    "ingress/traefik/edge.yaml",
+    "otti-agent/hosts/control-01.yaml",
+    "otti-agent/hosts/worker-01.yaml",
+    "otti-agent/inventory.yaml",
+    "prometheus/targets.yml",
+    "ssh/config",
+    "workloads/demo/.env",
+    "workloads/demo/compose.override.yaml",
+)
+EXPECTED_PLATFORM_COMPOSE_FILES = (
+    "platform/agents/easytier/compose.yaml",
+    "platform/agents/observability-agent/compose.yaml",
+    "platform/blueprints/gitea/docker-compose.yml",
+    "platform/blueprints/observability/compose.yaml",
+    "platform/blueprints/otti-server/compose.yaml",
+    "platform/ingress/authelia/compose.yaml",
+    "platform/ingress/caddy/compose.yaml",
+    "platform/ingress/traefik/compose.yaml",
+)
