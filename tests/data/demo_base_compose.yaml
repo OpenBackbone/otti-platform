@@ -1,0 +1,3 @@
+services:
+  demo:
+    image: ${IMAGE:-registry.example/lab/demo:latest}
