@@ -14,7 +14,7 @@ concurrency:
 
 # Actions are pinned to commit SHAs; the comment names the release.
 jobs:
-  test:
+  ci:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -25,30 +25,7 @@ jobs:
           python-version: "3.13"
       - name: Install dependencies
         run: python -m pip install pyyaml 'jsonschema>=4.10,<5'
-      - name: Run tests
+      - name: Run unit and render regression tests
         run: python -m unittest discover -s tests -v
-
-  compose-validate:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.13"
-      - name: Install dependencies
-        run: python -m pip install pyyaml 'jsonschema>=4.10,<5'
       - name: Validate compose manifests and rendered overrides
         run: ./scripts/validate-compose.sh
-
-  # Single check for branch protection so adding or renaming jobs above
-  # never requires a repository settings change.
-  ci:
-    if: always()
-    needs: [test, compose-validate]
-    runs-on: ubuntu-latest
-    steps:
-      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
-        run: exit 1
-      - run: echo "all checks passed"

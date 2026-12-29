@@ -1,7 +1,6 @@
 """Regression tests for golden rendered outputs, determinism, and compose manifests."""
 
 import json
-import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -9,9 +8,7 @@ from pathlib import Path
 import yaml
 
 from tests.common import constant as test_constants
-
-if str(test_constants.RENDER_MODULE_DIRECTORY) not in sys.path:
-    sys.path.insert(0, str(test_constants.RENDER_MODULE_DIRECTORY))
+from tests.common import render_helper  # noqa: F401 - registers render module path
 
 import render
 import render_constants
