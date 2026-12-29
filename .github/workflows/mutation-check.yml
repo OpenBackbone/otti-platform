@@ -1,0 +1,18 @@
+name: mutation-check
+
+on:
+  pull_request:
+    paths:
+      - '**/*.py'
+      - '!tests/**'
+
+permissions:
+  contents: read
+
+# Reusable workflow is pinned to a commit SHA in OpenBackbone/.github.
+jobs:
+  mutation-check:
+    uses: OpenBackbone/.github/.github/workflows/mutation-check.yml@9fd88a443b3abb62c6fda62dc4174d0f4d4cb98e
+    with:
+      language: python
+      python-dependencies: "pytest pyyaml jsonschema>=4.10,<5"
