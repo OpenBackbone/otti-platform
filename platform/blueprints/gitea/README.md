@@ -1,8 +1,8 @@
 # Gitea
 
 Gitea runs on the workload host (`<workload-lan-ip>:3000`, SSH `:222`) from
-`docker-compose.yml`; data is `/data/gitea`. The image deliberately stays on
-`latest`; there is no version pin.
+`docker-compose.yml`; data is `/data/gitea`. The image is pinned to `29.0.0`;
+bump the tag explicitly to upgrade.
 
 > **Deployment:** self-deploy through a Gitea deployment workflow on a runner
 > outside the Gitea host, so a Gitea restart does not kill the runner executing
