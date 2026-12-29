@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from http import HTTPStatus
 import json
 import urllib.error
 import urllib.parse
@@ -100,7 +101,7 @@ class OttiClient:
             detail = _describe_response_body(body, error.code)
             if self._token:
                 detail = detail.replace(self._token, "[REDACTED]")
-            if error.code == 409:
+            if error.code == HTTPStatus.CONFLICT:
                 raise OttiConflictError(
                     f"Otti change conflict (409 change_conflict) on "
                     f"{method} {path}: {detail}"

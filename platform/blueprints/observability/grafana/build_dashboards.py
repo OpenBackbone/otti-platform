@@ -21,6 +21,7 @@ LOKI = {"type": "loki", "uid": "loki"}
 T = "${__url_time_range}"
 ERRORS = 'detected_level=~"error|critical|fatal|alert|emergency"'
 WARNINGS = 'detected_level=~"warn|warning"'
+GRAFANA_GRID_COLUMNS = 24
 
 
 # ------------------------------------------------------------------ helpers
@@ -34,7 +35,7 @@ class Grid:
         self.next_id = 1
 
     def add(self, panel, w, h):
-        if self.x + w > 24:
+        if self.x + w > GRAFANA_GRID_COLUMNS:
             self.y += self.row_h
             self.x = self.row_h = 0
         panel["id"] = self.next_id
