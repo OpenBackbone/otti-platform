@@ -322,10 +322,22 @@ class MinimalConfigApplyTest(unittest.TestCase):
             ),
             outputs,
         )
-        self.assertIn("compose.yaml", built.files)
+        compose_filename = bundle_module.DEFAULT_COMPOSE_FILENAMES[0]
+        self.assertIn(compose_filename, built.files)
+        compose_document = yaml.safe_load(
+            built.files[compose_filename].decode(render_constants.UTF8_ENCODING)
+        )
+        self.assertEqual(
+            compose_document[test_constants.COMPOSE_SERVICES_KEY][
+                render_constants.OTTI_SERVER_PROJECT
+            ]["image"],
+            test_constants.EXPECTED_IMAGE_ENV_REFERENCE,
+        )
         self.assertIn(
             f"IMAGE={test_constants.EXPECTED_MINIMAL_OTTI_SERVER_IMAGE}\n",
-            built.files[bundle_module.ENV_RENDERED_FILENAME].decode("utf-8"),
+            built.files[bundle_module.ENV_RENDERED_FILENAME].decode(
+                render_constants.UTF8_ENCODING
+            ),
         )
         self.assertNotIn(bundle_module.COMPOSE_OVERRIDE_FILENAME, built.files)
 
