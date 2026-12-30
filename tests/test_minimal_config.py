@@ -118,7 +118,7 @@ class MinimalConfigRenderTest(unittest.TestCase):
         self.assertEqual(set(outputs), expected_core)
         self.assertEqual(
             outputs[otti_env_path],
-            "HOST_LAN_IP=192.0.2.10\n",
+            f"HOST_LAN_IP=192.0.2.10\nIMAGE={test_constants.EXPECTED_MINIMAL_OTTI_SERVER_IMAGE}\n",
         )
         self.assertEqual(
             outputs[hello_env_path],
@@ -323,6 +323,10 @@ class MinimalConfigApplyTest(unittest.TestCase):
             outputs,
         )
         self.assertIn("compose.yaml", built.files)
+        self.assertIn(
+            f"IMAGE={test_constants.EXPECTED_MINIMAL_OTTI_SERVER_IMAGE}\n",
+            built.files[bundle_module.ENV_RENDERED_FILENAME].decode("utf-8"),
+        )
         self.assertNotIn(bundle_module.COMPOSE_OVERRIDE_FILENAME, built.files)
 
     def test_apply_rejects_ingress_flag_when_ingress_not_configured(self):
