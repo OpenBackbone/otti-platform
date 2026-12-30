@@ -5,7 +5,8 @@
 > Actions workflow. Do not run `platform/apply/apply.py` or `docker compose` by
 > hand.
 
-Otti server (`ghcr.io/openbackbone/otti-server:0.3.0`) on its workload host
+Otti server (`ghcr.io/openbackbone/otti-server:<version>`, set via `image:` in
+`config/workloads/otti-server.yaml`) on its workload host
 (`root@<workload-lan-ip>`).
 It stores node reports in SQLite and serves the `/v1` graph, blast radius,
 label check and change coordination API.
@@ -15,7 +16,7 @@ label check and change coordination API.
 | LAN | <http://<workload-lan-ip>:8787> |
 | EasyTier (optional) | <http://<mesh-address>:8787> (added via `compose.override.yaml` for pipeline workloads when the host has a `mesh` address) |
 | Public route | None: no Caddy/Traefik route and no Authelia entry |
-| Image | `ghcr.io/openbackbone/otti-server:0.3.0` |
+| Image | `IMAGE` rendered into `.env` from `image:` in `config/workloads/otti-server.yaml` (e.g. `ghcr.io/openbackbone/otti-server:<version>`) |
 | Data | `/data/otti-server:/var/lib/otti`, owned `65532:65532`, mode `0700` |
 | Health | `GET /v1/meta` |
 
@@ -26,7 +27,7 @@ address when configured). Do not add ingress labels or a public route.
 
 | Path | Purpose |
 | --- | --- |
-| `compose.yaml` | Pinned otti-server container, ports, bind mounts and logging |
+| `compose.yaml` | otti-server container using `${IMAGE:?}` from rendered `.env`, ports, bind mounts and logging |
 | `config/server.yaml` | Server config mounted read-only at `/etc/otti/server.yaml` |
 | `service.yaml` | Deploy manifest: data directory and `/v1/meta` health check |
 
@@ -38,7 +39,8 @@ in `/var/lib/otti`. It spells out the documented Otti core defaults
 `max_metadata_bytes: 8192`, `change_lease_seconds: 3600`,
 `max_change_lease_seconds: 86400`) and the 1 MiB request body limit.
 
-No `.env` is needed and Compose holds no secrets.
+The image tag comes from `image:` in `config/workloads/otti-server.yaml`, which
+renders as `IMAGE` in `.env`. Compose holds no secrets.
 
 ## Data and tokens
 

@@ -48,7 +48,7 @@ py platform/apply/apply.py --config config --all-workloads --diff
 
 ## 2. Start Otti
 
-Add `config/workloads/otti-server.yaml` and deploy it with
+Add `config/workloads/otti-server.yaml` with `host:` and `image: ghcr.io/openbackbone/otti-server:<version>` and deploy it with
 `py platform/apply/apply.py --config config --project otti-server --no-otti`
 (there is no Otti yet to track this first deploy). Then mint
 tokens ([server blueprint](../platform/blueprints/otti-server/README.md)), and
