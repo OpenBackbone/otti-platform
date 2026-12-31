@@ -312,7 +312,6 @@
                 "compose"
               ],
               "properties": {
-                "name": false,
                 "target": false,
                 "via": {
                   "const": "traefik"

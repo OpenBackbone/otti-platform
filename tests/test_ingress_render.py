@@ -397,6 +397,33 @@ class AutheliaRenderTest(unittest.TestCase):
             },
         )
 
+    def test_oidc_client_can_reference_a_named_compose_route(self):
+        def add_demo_client(document):
+            for route in document["routes"]:
+                if "compose" in route:
+                    route["name"] = "demo"
+            document["oidc_clients"].append({
+                "id": "demo",
+                "name": "Demo",
+                "secret_hash": "$pbkdf2-sha512$310000$demo$placeholder",
+                "route": "demo",
+                "redirect_path": "/oauth2/callback",
+                "require_pkce": True,
+            })
+
+        config = load_example_config(add_demo_client)
+        document = yaml.safe_load(
+            render_ingress.render_authelia_configuration(config)
+        )
+        client = next(
+            client
+            for client in document["identity_providers"]["oidc"]["clients"]
+            if client["client_id"] == "demo"
+        )
+        self.assertEqual(
+            client["redirect_uris"], ["https://demo.example.com/oauth2/callback"]
+        )
+
     def test_without_oidc_clients_omits_identity_providers(self):
         config = load_example_config(
             lambda document: document.update({"oidc_clients": []})
