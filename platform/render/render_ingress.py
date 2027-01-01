@@ -33,6 +33,15 @@ def emitter_module():
     return render_emitters
 
 
+def schema_module():
+    """Import render_schema lazily to reuse its route target derivation."""
+    if __package__:
+        from . import render_schema
+    else:
+        import render_schema
+    return render_schema
+
+
 def cookie_filter(session_cookie: str, indent: str) -> str:
     """Return the Caddy directive that strips the gateway session cookie."""
     return (
@@ -327,10 +336,29 @@ def build_oidc_authorization_policies(clients) -> dict:
     return policies
 
 
-def build_oidc_client(client: dict, route_by_name: dict) -> dict:
+def lan_redirect_uri(client: dict, route: dict, config) -> str | None:
+    """LAN callback URI for a compose-based route, when its host has one.
+
+    The app calls back on the origin that started the login, so a
+    LAN-started flow needs the plain-HTTP LAN address registered too.
+    Target-based routes keep the public HTTPS callback only.
+    """
+    if route["compose"] is None:
+        return None
+    host_id, port = schema_module().route_probe_host_port(route, config.workloads)
+    lan_address = config.hosts_by_id[host_id]["addresses"].get(constants.LAN_KEY)
+    if lan_address is None:
+        return None
+    return f"http://{lan_address}:{port}{client['redirect_path']}"
+
+
+def build_oidc_client(client: dict, route_by_name: dict, config) -> dict:
     """Build one Authelia OIDC client entry from its config record."""
     route = route_by_name[client["route"]]
     host = route[constants.HOSTNAME_KEY]
+    redirect_uris = [f"https://{host}{client['redirect_path']}"]
+    if (lan_uri := lan_redirect_uri(client, route, config)) is not None:
+        redirect_uris.append(lan_uri)
     entry = {
         "client_id": client["id"],
         "client_name": client["name"],
@@ -342,7 +370,7 @@ def build_oidc_client(client: dict, route_by_name: dict) -> dict:
     if client["require_pkce"]:
         entry["pkce_challenge_method"] = "S256"
     entry.update({
-        "redirect_uris": [f"https://{host}{client['redirect_path']}"],
+        "redirect_uris": redirect_uris,
         "scopes": ["openid", "profile", "email", "groups"],
         "response_types": ["code"],
         "grant_types": ["authorization_code"],
@@ -442,7 +470,7 @@ def build_authelia_document(config) -> dict:
             if route[constants.NAME_KEY] is not None
         }
         oidc_clients = [
-            build_oidc_client(client, route_by_name) for client in clients
+            build_oidc_client(client, route_by_name, config) for client in clients
         ]
         claims_policies = {
             client["id"]: {
