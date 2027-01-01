@@ -420,8 +420,14 @@ class AutheliaRenderTest(unittest.TestCase):
             for client in document["identity_providers"]["oidc"]["clients"]
             if client["client_id"] == "demo"
         )
+        # Compose-based routes also register the plain-HTTP LAN callback
+        # for the workload host, so a LAN-started login can call back.
         self.assertEqual(
-            client["redirect_uris"], ["https://demo.example.com/oauth2/callback"]
+            client["redirect_uris"],
+            [
+                "https://demo.example.com/oauth2/callback",
+                "http://192.0.2.10:8081/oauth2/callback",
+            ],
         )
 
     def test_without_oidc_clients_omits_identity_providers(self):
